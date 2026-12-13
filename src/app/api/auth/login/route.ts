@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { db, users } from "@/db";
+import { createSessionToken, SESSION_COOKIE_NAME } from "@/lib/mcp-auth";
+
+export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {
@@ -28,7 +31,20 @@ export async function POST(request: Request) {
 
     const { password: _password, ...userWithoutPassword } = user;
     void _password;
-    return NextResponse.json(userWithoutPassword);
+
+    const isHttps =
+      request.headers.get("x-forwarded-proto")?.includes("https") ||
+      request.url.startsWith("https://");
+
+    const response = NextResponse.json(userWithoutPassword);
+    response.cookies.set(SESSION_COOKIE_NAME, createSessionToken(user.id), {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      secure: isHttps,
+      maxAge: 7 * 24 * 60 * 60,
+    });
+    return response;
   } catch (error: unknown) {
     console.error("Login error:", error);
     const message = error instanceof Error ? error.message : "Unknown error";
